@@ -4,6 +4,8 @@ interface Props {
   view: View;
   dir: Direction;
   pathCount: number;
+  /** "Change path" during a change, "Overview" when nothing is off normal. */
+  pathLabel: string;
   allCount: number;
   canReplay: boolean;
   replaying: boolean;
@@ -20,7 +22,7 @@ export function Toolbar(p: Props) {
         <span className="name">Show</span>
         <div className="seg">
           <button aria-pressed={p.view === 'path'} onClick={() => p.onView('path')} title="Only the parts the change touched">
-            Change path <em>{p.pathCount}</em>
+            {p.pathLabel} <em>{p.pathCount}</em>
           </button>
           <button aria-pressed={p.view === 'all'} onClick={() => p.onView('all')} title="Every part of the plant">
             Everything <em>{p.allCount}</em>
@@ -42,7 +44,7 @@ export function Toolbar(p: Props) {
 
       <span className="spacer" />
 
-      {p.dir === 'spread' && (
+      {p.dir === 'spread' && p.canReplay && (
         <button className={`btn ${p.replaying ? 'on' : ''}`} onClick={p.onReplay} disabled={!p.canReplay}>
           {p.replaying ? '■ Stop replay' : '▶ Replay the spread'}
         </button>
@@ -55,29 +57,33 @@ interface ExplainProps {
   view: View;
   dir: Direction;
   shown: number;
-  hasChange: boolean;
+  quiet: boolean;
 }
 
 /** One sentence that says how to read what is on screen right now. */
-export function Explain({ view, dir, shown, hasChange }: ExplainProps) {
+export function Explain({ view, dir, shown, quiet }: ExplainProps) {
+  if (quiet) {
+    return (
+      <p className="explain">
+        <b>Nothing is spreading.</b> No tag is off normal, so nothing is held above it.{' '}
+        {view === 'path' ? (
+          <>Showing the plant and its groups; choose Everything to see all subgroups and tags.</>
+        ) : (
+          <>Showing all <b>{shown} parts</b>; a dashed ring marks a tag with recent history.</>
+        )}
+      </p>
+    );
+  }
   const scope =
     view === 'path' ? (
       <>Showing only the <b>{shown} parts</b> the change touched.</>
     ) : (
       <>Showing all <b>{shown} parts</b>; the change path is in colour.</>
     );
-
   if (dir === 'built') {
     return (
       <p className="explain">
         <b>Read left to right.</b> The plant contains groups, groups contain subgroups, subgroups contain tags. {scope}
-      </p>
-    );
-  }
-  if (!hasChange) {
-    return (
-      <p className="explain">
-        <b>Nothing is spreading.</b> Every tag is within its normal range. {scope}
       </p>
     );
   }

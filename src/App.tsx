@@ -20,16 +20,20 @@ function useUrlState() {
   };
   const [state, setState] = useState(read);
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('show', state.view);
-    url.searchParams.set('read', state.dir);
-    window.history.replaceState(null, '', url);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('show', state.view);
+      url.searchParams.set('read', state.dir);
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Sandboxed frames may refuse history changes; the view still works.
+    }
   }, [state]);
   return [state, setState] as const;
 }
 
 export function App() {
-  const { model, source, receivedAt, clockOffset } = useExecutionSpace();
+  const { model, source, receivedAt, clockOffset, scenario, setScenario } = useExecutionSpace();
   const now = useNow(clockOffset);
   const [{ view, dir }, setUrl] = useUrlState();
   const [selected, setSelected] = useState<string | null>(null);
@@ -74,13 +78,26 @@ export function App() {
 
   return (
     <div className="app">
-      <Header model={model} source={source} receivedAt={receivedAt} now={now} clockOffset={clockOffset} />
+      <Header
+        model={model}
+        source={source}
+        receivedAt={receivedAt}
+        now={now}
+        clockOffset={clockOffset}
+        scenario={scenario}
+        onScenario={(s) => {
+          replay.stop();
+          setSelected(null);
+          setScenario(s);
+        }}
+      />
 
       <main className="mapcol">
         <Toolbar
           view={view}
           dir={dir}
           pathCount={pathCount}
+          pathLabel={model.mode === 'quiet' ? 'Overview' : 'Change path'}
           allCount={allCount}
           canReplay={model.spread.length > 1}
           replaying={replay.playing}
@@ -88,7 +105,7 @@ export function App() {
           onDir={onDir}
           onReplay={replay.playing ? replay.stop : replay.start}
         />
-        <Explain view={view} dir={dir} shown={view === 'path' ? pathCount : allCount} hasChange={model.spread.length > 0} />
+        <Explain view={view} dir={dir} shown={view === 'path' ? pathCount : allCount} quiet={model.mode === 'quiet'} />
         <FlowMap
           model={model}
           view={view}
