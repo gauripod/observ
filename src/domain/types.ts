@@ -69,6 +69,8 @@ export interface ApiField {
     loops: Record<string, number[]>;
     loops_held: Record<string, number[]>;
     tags: Record<string, number[]>;
+    /** Engine state per step, 0 = STABLE. Reacts faster than the map. */
+    engine?: number[];
   };
 }
 
@@ -82,7 +84,12 @@ export interface ApiLiveGraph {
     band: 'STRONG' | 'MODERATE' | 'WEAK';
     kind: 'WHY' | 'HOW';
   }[];
-  live: { top_drivers: string[]; severity: number; instability_energy: number };
+  live: {
+    top_drivers: string[];
+    severity: number;
+    instability_energy: number;
+    how_actions?: Record<string, string>;
+  };
 }
 
 export interface ApiEpisode {
@@ -91,7 +98,8 @@ export interface ApiEpisode {
   openNow: boolean;
   startTs: number;
   endTs: number | null;
-  changeStartTs: number;
+  changeStartTs: number | null;
+  durationSeconds?: number;
   worstState: EngineState;
   rootCause: string;
   rootCauseImpacts: { tag: string; impact: number; role: 'PRIMARY' | 'CONTRIBUTOR' }[];
@@ -114,8 +122,20 @@ export interface ApiSnapshot {
     instability_energy: number;
     ovxTrajectory: string;
     earlyWarning: { status: string; intensity: number };
-    next_state_eta_ms?: number | null;
+    /** Early-warning score; the live page calls it active above 0.5. */
+    early_warning?: number;
   };
+  /** Always-on ranking of what moves the engine, in percent. */
+  drivers?: { sensor_id: string; impact_percent: number }[];
+  /** Suggested lever per tag. */
+  how?: { tag: string; action: string; confidence: number }[];
+  /** Time to the next state change; 7199.5 s is the forecast ceiling. */
+  tti?: { value_seconds: number | null };
+}
+
+/** GET /api/v1_1/decisions */
+export interface ApiDecisions {
+  pending: { id?: string; kind?: string } | null;
 }
 
 /** Everything the page fetches, in one bundle. */
@@ -128,6 +148,7 @@ export interface ApiBundle {
   graph: ApiLiveGraph;
   episodes: ApiEpisodeList;
   snapshot: ApiSnapshot;
+  decisions: ApiDecisions;
 }
 
 /* ------------------------------------------------------------------ *
@@ -177,6 +198,12 @@ export interface Episode {
   endTs: number | null;
   open: boolean;
   outcome: string;
+  durationS: number | null;
+  /**
+   * False when only the engine flagged it: it recovered before the map
+   * confirmed a change at any level (a "brief flicker").
+   */
+  confirmed: boolean;
 }
 
 export type StageStatus = 'done' | 'now' | 'todo';
@@ -185,25 +212,53 @@ export interface Stage {
   status: StageStatus;
 }
 
+/** Quiet = no part of the map is off normal. Change = at least one is. */
+export type Mode = 'quiet' | 'change';
+
+export interface Driver {
+  tag: string;
+  share: number; // percent
+  /** The engine's suggested lever, e.g. "Decrease". */
+  action: string | null;
+}
+
 export interface ExecutionSpaceModel {
   asOf: number;
   entity: string;
   plantLabel: string;
-  live: { connected: boolean; ingestAgeS: number; calibrationTrusted: boolean };
-  engine: { state: EngineState; trajectory: string; earlyWarning: { active: boolean; score: number } };
+  mode: Mode;
+  live: { connected: boolean; streaming: boolean; ingestAgeS: number; calibrationTrusted: boolean };
+  engine: {
+    state: EngineState;
+    trajectory: string;
+    earlyWarning: { active: boolean; score: number };
+    severity: number; // 0–1
+    energy: number;
+  };
+  decisionPending: boolean;
   stages: Stage[];
   nodes: Record<string, PlantNode>;
   /** Node ids per level, in display order. */
   levels: [string[], string[], string[], string[]];
   pushes: Push[];
   origin: string | null; // node id of the starting tag
-  drivers: { tag: string; share: number }[];
+  /**
+   * During a change: the open episode's attribution.
+   * When quiet: the engine's always-on ranking, which is not a change.
+   */
+  drivers: Driver[];
   spread: SpreadStep[];
-  episodes: Episode[]; // newest first, includes the open one
+  /** Real change episodes, newest first, including the open one. */
+  episodes: Episode[];
+  /** Engine-only flags that recovered before the map confirmed anything. */
+  flickers: Episode[];
   timing: {
     changeBegan: number | null;
     lastNormal: number | null;
+    /** When the engine forecasts the next change of state; null = none within its horizon. */
     nextStateAt: number | null;
+    /** End of the most recent episode or flicker. */
+    lastEpisodeEnd: number | null;
   };
   counts: { tags: number; units: number; loops: number; changedTags: number; heldUnits: number };
 }

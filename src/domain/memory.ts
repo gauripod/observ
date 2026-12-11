@@ -8,15 +8,16 @@ export function tagsUnder(m: ExecutionSpaceModel, id: string): string[] {
   return n.children.flatMap((c) => tagsUnder(m, c));
 }
 
-/** Episodes whose root cause sits at or under this node, newest first. */
-export function episodesFor(m: ExecutionSpaceModel, id: string): Episode[] {
+/** Episodes (and, optionally, brief flickers) rooted at or under this node, newest first. */
+export function episodesFor(m: ExecutionSpaceModel, id: string, withFlickers = false): Episode[] {
   const tags = new Set(tagsUnder(m, id));
-  return m.episodes.filter((e) => tags.has(e.tag));
+  const pool = withFlickers ? [...m.episodes, ...m.flickers].sort((a, b) => b.startTs - a.startTs) : m.episodes;
+  return pool.filter((e) => tags.has(e.tag));
 }
 
-/** Past (closed) episodes count per node, for the dashed "has history" ring. */
+/** Closed episodes and flickers per node, for the dashed "has history" ring. */
 export function pastCount(m: ExecutionSpaceModel, id: string): number {
-  return episodesFor(m, id).filter((e) => !e.open).length;
+  return episodesFor(m, id, true).filter((e) => !e.open).length;
 }
 
 export interface RelatedEpisode {

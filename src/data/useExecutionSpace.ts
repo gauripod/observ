@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildModel } from '../domain/adapter';
-import { fixtureBundle } from '../domain/fixture';
+import { fixtureBundle, type Scenario } from '../domain/fixture';
 import type { ApiBundle, ExecutionSpaceModel } from '../domain/types';
 import { fetchBundle } from './api';
 
@@ -17,7 +17,13 @@ export interface ExecutionSpaceData {
   /** Shift applied to Date.now() so sample timestamps read as "now". */
   clockOffset: number;
   error: string | null;
+  /** Which sample is showing (sample mode only). */
+  scenario: Scenario;
+  setScenario: (s: Scenario) => void;
 }
+
+const readScenario = (): Scenario =>
+  new URLSearchParams(window.location.search).get('sample') === 'quiet' ? 'quiet' : 'change';
 
 /**
  * Sample mode: a fixed bundle shaped like the API.
@@ -25,7 +31,8 @@ export interface ExecutionSpaceData {
  * server-sent stream announces a new snapshot — the same pattern as the live page.
  */
 export function useExecutionSpace(): ExecutionSpaceData {
-  const [bundle, setBundle] = useState<ApiBundle>(() => fixtureBundle());
+  const [scenario, setScenarioState] = useState<Scenario>(readScenario);
+  const [bundle, setBundle] = useState<ApiBundle>(() => fixtureBundle(scenario));
   const [source, setSource] = useState<Source>('sample');
   const [receivedAt, setReceivedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -81,11 +88,25 @@ export function useExecutionSpace(): ExecutionSpaceData {
     };
   }, []);
 
+  const setScenario = (s: Scenario) => {
+    if (__LIVE__) return;
+    setScenarioState(s);
+    setBundle(fixtureBundle(s));
+    setReceivedAt(Date.now());
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('sample', s);
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Sandboxed frames may refuse history changes.
+    }
+  };
+
   const model = useMemo(() => buildModel(bundle), [bundle]);
   const clockOffset = useMemo(
     () => (source === 'sample' ? receivedAt - model.asOf : 0),
     [source, receivedAt, model.asOf],
   );
 
-  return { model, source, receivedAt, clockOffset, error };
+  return { model, source, receivedAt, clockOffset, error, scenario, setScenario };
 }

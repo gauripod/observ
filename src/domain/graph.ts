@@ -17,9 +17,14 @@ export interface MapLayout {
   tight: [boolean, boolean, boolean, boolean];
 }
 
-/** Which nodes a view shows, per level. Change path = everything off normal. */
+/**
+ * Which nodes a view shows, per level. Change path = everything off normal.
+ * With nothing off normal, the path is the plant and its groups — a calm
+ * overview rather than an empty canvas.
+ */
 export function visibleLevels(m: ExecutionSpaceModel, view: View): string[][] {
   if (view === 'all') return m.levels.map((l) => [...l]);
+  if (m.mode === 'quiet') return m.levels.map((l, i) => (i <= 1 ? [...l] : []));
   return m.levels.map((l, i) => (i === 0 ? [...l] : l.filter((id) => m.nodes[id].state !== 'normal')));
 }
 
@@ -74,6 +79,14 @@ export function focusSet(m: ExecutionSpaceModel, id: string | null): Set<string>
 
 /** Column header copy for each reading direction. */
 export function columnCaptions(dir: Direction, m: ExecutionSpaceModel): [string, string][] {
+  if (dir === 'spread' && m.mode === 'quiet') {
+    return [
+      ['Plant', 'operating normally'],
+      ['Group', 'nothing held'],
+      ['Subgroup', 'nothing held'],
+      ['Tag', 'nothing changed'],
+    ];
+  }
   if (dir === 'spread') {
     return [
       ['Plant', '④ held last'],

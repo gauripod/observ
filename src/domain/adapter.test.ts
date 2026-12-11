@@ -4,7 +4,8 @@ import { fixtureBundle } from './fixture';
 import { focusSet, layoutMap, visibleLevels } from './graph';
 import { memoryStrip, relatedEpisodes } from './memory';
 
-const model = buildModel(fixtureBundle());
+const model = buildModel(fixtureBundle('change'));
+const quiet = buildModel(fixtureBundle('quiet'));
 
 describe('toNodeState', () => {
   it('lets a changed word win over held', () => {
@@ -90,5 +91,41 @@ describe('memory', () => {
     const inWindow = model.episodes.filter((e) => e.startTs >= now - 30 * 60_000 && e.startTs < now);
     expect(cells.reduce((s, c) => s + c.count, 0)).toBe(inWindow.length);
     expect(inWindow.length).toBeLessThan(model.episodes.length); // the 35-min-old one is outside
+  });
+});
+
+describe('flickers vs changes', () => {
+  it('keeps short engine-only episodes out of the change history', () => {
+    expect(model.flickers.map((e) => e.tag)).toEqual(['TS01-SI710', 'TS01-WI711', 'CP02-TIC502']);
+    expect(model.episodes.every((e) => e.confirmed)).toBe(true);
+  });
+});
+
+describe('quiet capture (live API, 18:56)', () => {
+  it('reads as quiet: nothing off normal, no origin, no spread', () => {
+    expect(quiet.mode).toBe('quiet');
+    expect(quiet.counts.changedTags).toBe(0);
+    expect(quiet.origin).toBeNull();
+    expect(quiet.spread).toEqual([]);
+  });
+
+  it('treats the engine-only episodes as flickers and drops quiet-* records', () => {
+    expect(quiet.episodes).toEqual([]);
+    expect(quiet.flickers.map((e) => e.tag)).toEqual(['TS01-WI711', 'CP02-PI504']);
+  });
+
+  it("shows the engine's ranking as a watch list without marking the map", () => {
+    expect(quiet.drivers[0]).toMatchObject({ tag: 'TS01-PIC701', share: 44.4, action: 'Decrease' });
+    expect(Object.values(quiet.nodes).every((n) => n.share == null)).toBe(true);
+  });
+
+  it('shows the plant and its groups instead of an empty change path', () => {
+    expect(visibleLevels(quiet, 'path').map((c) => c.length)).toEqual([1, 7, 0, 0]);
+  });
+
+  it('forecasts the next state from tti and reports no decision', () => {
+    expect(quiet.timing.nextStateAt).toBe(quiet.asOf + 82530);
+    expect(quiet.decisionPending).toBe(false);
+    expect(quiet.stages[3].label).toBe('Watching for change');
   });
 });

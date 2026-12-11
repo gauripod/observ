@@ -2,6 +2,7 @@ import type {
   ApiBootstrap,
   ApiBundle,
   ApiCalibration,
+  ApiDecisions,
   ApiEpisodeList,
   ApiFeeder,
   ApiField,
@@ -28,7 +29,7 @@ export async function fetchBundle(signal?: AbortSignal): Promise<ApiBundle> {
   const entity = encodeURIComponent(bootstrap.entity_id);
   const now = Date.now();
 
-  const [status, feeder, calibration, field, graph, episodes, snapshot] = await Promise.all([
+  const [status, feeder, calibration, field, graph, episodes, snapshot, decisions] = await Promise.all([
     get<ApiStatus>('/api/system/status', signal),
     get<ApiFeeder>('/api/system/feeder', signal),
     get<ApiCalibration>('/api/v1_1/calibration/status', signal),
@@ -36,7 +37,8 @@ export async function fetchBundle(signal?: AbortSignal): Promise<ApiBundle> {
     get<ApiLiveGraph>(`/api/v1_1/graph/live/${entity}`, signal),
     get<ApiEpisodeList>(`/api/episodes?start=${now - MEMORY_WINDOW_MS}&end=${now}&limit=500&merged=1`, signal),
     get<ApiSnapshot>('/api/dashboard/snapshot', signal),
+    get<ApiDecisions>('/api/v1_1/decisions', signal).catch(() => ({ pending: null })),
   ]);
 
-  return { bootstrap, status, feeder, calibration, field, graph, episodes, snapshot };
+  return { bootstrap, status, feeder, calibration, field, graph, episodes, snapshot, decisions };
 }
