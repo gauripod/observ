@@ -1,0 +1,25 @@
+# dependencies and builds
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# local environment (API base URL, secrets)
+.env
+.env.*
+!.env.example
+
+# notes, docs and assistant files stay local — only code goes to the repo
+*.md
+!src/**/*.md
+CLAUDE.md
+.claude/
+notes/
+docs/
+observ-notes/
+
+# editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log
